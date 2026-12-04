@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bank-api, namespace: bank, labels: {app: bank-api}}
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}   # zero-downtime deploys
+  selector: {matchLabels: {app: bank-api}}
+  template:
+    metadata: {labels: {app: bank-api}}
+    spec:
+      containers:
+        - name: api
+          image: bank-api:local
+          imagePullPolicy: IfNotPresent
+          ports: [{name: http, containerPort: 8000}]
+          envFrom: [{secretRef: {name: bank-secrets}}]
+          # Chaos knobs for monitoring demos: edit and re-apply to trigger alerts.
+          env:
+            - {name: CHAOS_ERROR_RATE, value: "0"}
+            - {name: CHAOS_LATENCY_MS, value: "0"}
+          readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10, initialDelaySeconds: 10}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-api
+  namespace: bank
+  labels: {app: bank-api}
+spec:
+  selector: {app: bank-api}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: bank-api, namespace: bank}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: bank-api}
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: bank-api, namespace: bank}
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app: bank-api}}
