@@ -26,14 +26,25 @@ def call(method, path, body=None, token=None):
             return r.status, json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         return e.code, {}
+    except OSError:
+        return 0, {}
+
+
+def retry(method, path, body=None, token=None, tries=30):
+    """Setup calls retry so the generator also works while chaos mode injects 5xx errors."""
+    for _ in range(tries):
+        status, data = call(method, path, body, token)
+        if status < 500 and status != 0:
+            return status, data
+    raise SystemExit(f"{method} {path} kept failing")
 
 
 def setup(name):
-    call("POST", "/auth/register", {"username": name, "password": "password123"})
-    _, t = call("POST", "/auth/login", {"username": name, "password": "password123"})
+    retry("POST", "/auth/register", {"username": name, "password": "password123"})
+    _, t = retry("POST", "/auth/login", {"username": name, "password": "password123"})
     tok = t["access_token"]
-    _, acct = call("POST", "/accounts", token=tok)
-    call("POST", f"/accounts/{acct['id']}/deposit", {"amount_cents": 100_000}, tok)
+    _, acct = retry("POST", "/accounts", token=tok)
+    retry("POST", f"/accounts/{acct['id']}/deposit", {"amount_cents": 100_000}, tok)
     return tok, acct
 
 
