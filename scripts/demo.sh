@@ -16,7 +16,7 @@ AID=$(echo "$A" | j "['id']"); BNUM=$(echo "$B" | j "['number']")
 echo "# deposit 50.00 into first account"
 post /accounts/$AID/deposit '{"amount_cents":5000}' "$TOKEN"; echo
 echo "# transfer 12.50 to second account"
-post /transfers "{\"from_account_id\":$AID,\"to_account_number\":\"$BNUM\",\"amount_cents\":1250}" "$TOKEN" "key-$U"; echo
+post /transfers "{\"from_account_id\":$AID,\"to_account_number\":\"$BNUM\",\"amount_cents\":1250}" "$TOKEN" "key-$U" | python3 -c "import sys,json;t=json.load(sys.stdin);print({k:t[k] for k in ('id','kind','status','amount_cents')})"
 echo "# transfer 999.00 (more than the balance) -> must fail"
 post /transfers "{\"from_account_id\":$AID,\"to_account_number\":\"$BNUM\",\"amount_cents\":99900}" "$TOKEN"; echo
 echo "# history of first account"
